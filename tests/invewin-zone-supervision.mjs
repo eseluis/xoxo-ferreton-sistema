@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+
+const db = new PGlite();
+await db.exec(`
+  create role anon;
+  create role authenticated;
+  create table profiles(employee_number text,display_name text,active boolean);
+  insert into profiles values ('010','Celina',true),('008','Sabina',true),('016','Daniel',true);
+  create function current_profile() returns profiles language sql stable security definer as $$ select * from profiles where employee_number=current_setting('test.employee',true) $$;
+  create function is_matriz_area_lead() returns boolean language sql as $$ select (current_profile()).employee_number='010' $$;
+  create table matriz_order_roster(area_id text primary key,area_name text,lead_id text,lead_name text);
+  insert into matriz_order_roster values ('electricidad','Electricidad','008','Sabina'),('electrodomesticos','Electrodomésticos','016','Daniel');
+`);
+await db.exec(await fs.readFile('supabase-invewin-zone-supervision.sql','utf8'));
+const day = "(now() at time zone 'America/Mexico_City')::date";
+await db.exec(`insert into invewin_zone_supervision(day,area_id,chief_id,zone,result,observation) values (${day}-1,'electricidad','008','Anaquel 1','Verificada','Verificado con Invewin');`);
+await db.exec("set test.employee='010'; set role authenticated;");
+await assert.rejects(db.query("select invewin_zone_supervision_save('electricidad','anaquel   1','Verificada','Se revisó la exhibición')"), /zona distinta/);
+await db.query(`select invewin_zone_supervision_save('electricidad','Anaquel 2','Requiere corrección','Falta cotejar un precio',${day})`);
+const lead = await db.query(`select invewin_zone_supervision_context(${day}) as info`);
+assert.equal(lead.rows[0].info.areas.length,2);
+assert.equal(lead.rows[0].info.rows[0].chief_id,'008');
+await db.exec("set test.employee='016'");
+assert.equal((await db.query(`select invewin_zone_supervision_context(${day}) as info`)).rows[0].info.rows.length,0);
+await assert.rejects(db.query(`select invewin_zone_supervision_reply(${day},'electricidad','Se verificó el precio')`), /jefe responsable/);
+await db.exec("set test.employee='008'");
+const response = await db.query(`select invewin_zone_supervision_reply(${day},'electricidad','Precio verificado, folio A-101') as info`);
+assert.equal(response.rows[0].info.chief_response,'Precio verificado, folio A-101');
+await db.exec("set test.employee='010'");
+await assert.rejects(db.query("select invewin_zone_supervision_save('electricidad','Anaquel 3','Verificada','Se revisó la exhibición')"), /registro queda/);
+await db.close();
+console.log('Rotación de zonas, seguimiento y permisos verificados.');

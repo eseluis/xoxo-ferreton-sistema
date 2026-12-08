@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "./cloudStore";
-import {canGovern,type Employee} from "./data";
+import {InvewinZoneSupervision} from "./InvewinZoneSupervision";
+import {canGovern,isAreaLead,type Employee} from "./data";
 export const INVEWIN_ID="matriz-invewin-configuracion";
 export type InvewinProduct={code:string;description:string;price:number;saleQuantity:number};
 type Batch={id:string;zoneType:string;zone:string;products:InvewinProduct[];closed:boolean};
@@ -8,7 +9,7 @@ type Row={record_id:string;employee_number:string;record_date:string;version:num
 type Context={rows:Row[];team:{id:string;name:string}[];eligible:boolean;active:boolean;start:string;deadline:string;minimumCodes:number;validatedCodes:number;clock:string;today:string};
 export function parseInvewinProducts(text:string):InvewinProduct[]{const seen=new Set<string>();return text.split(/\r?\n/).filter(l=>l.trim()).map((line,index)=>{const cells=line.split(line.includes("\t")?"\t":";").map(s=>s.trim());if(cells.length!==4||!cells[0]||cells[1].length<3||!cells[2]||!cells[3])throw Error(`Renglón ${index+1}: usa código, descripción, precio y cantidad de venta, separados por tabulador o punto y coma.`);const price=Number(cells[2].replace(",",".")),saleQuantity=Number(cells[3].replace(",","."));if(!Number.isFinite(price)||price<0||!Number.isFinite(saleQuantity)||saleQuantity<0)throw Error(`Renglón ${index+1}: precio y cantidad deben ser números no negativos.`);const code=cells[0].toUpperCase();if(seen.has(code))throw Error(`Código repetido: ${cells[0]}`);seen.add(code);return {code:cells[0],description:cells[1],price,saleQuantity};});}
 const todayKey=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-export function InvewinProject({user,location}:{user:Employee;location:string}){if(!canGovern(user)&&!(location==="Matriz"&&["JEFE_AREA","GERENTE_TIENDA","ADMIN_TIENDA"].includes(user.role)))return null;return <InvewinContent user={user}/>;}
+export function InvewinProject({user,location}:{user:Employee;location:string}){if(!canGovern(user)&&!(location==="Matriz"&&["JEFE_AREA","GERENTE_TIENDA","ADMIN_TIENDA"].includes(user.role)))return null;return <><InvewinZoneSupervision user={user} location={location}/>{!isAreaLead(user) && <InvewinContent user={user}/>}</>;}
 function InvewinContent({user}:{user:Employee}){
  const [day,setDay]=useState(todayKey);const [context,setContext]=useState<Context>();const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [busy,setBusy]=useState(false);const lock=useRef(false);const generation=useRef(0);
  useEffect(()=>{let alive=true,reading=false;const read=async()=>{if(!supabase||reading||document.visibilityState==="hidden")return;reading=true;const token=generation.current;try{const r=await supabase.rpc("invewin_context",{target_day:day});if(r.error)throw r.error;if(alive&&token===generation.current){setContext(r.data);setError("");}}catch(e){if(alive)setError((e as Error).message);}finally{reading=false;}};void read();const timer=setInterval(()=>void read(),30000);window.addEventListener("focus",read);return()=>{alive=false;clearInterval(timer);window.removeEventListener("focus",read);};},[day,revision,user.id]);

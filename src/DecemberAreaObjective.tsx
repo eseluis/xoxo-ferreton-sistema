@@ -40,6 +40,7 @@ export function AreaLeadershipProfile() {
       <li>Asignar actividades a los jefes de área y acordar con ellos qué apoyo necesitan de sus auxiliares.</li>
       <li>Publicar a las 17:00 el rol de aseos del día siguiente y preparar la semana si conviene. Asignar cobertura con los aseos y horarios establecidos y reportar a 003 las faltas de cobertura.</li>
       <li>Revisar físicamente aseos terminados, playeras y herramientas de cada colaborador. Observar la atención al público y registrar calificaciones y comentarios en el checklist.</li>
+      <li>En Invewin, revisar cada jornada una zona distinta de cada área y dar seguimiento a los jefes hasta que terminen la verificación de sus productos.</li>
       <li>Recabar los pedidos de todas las áreas, coordinar proveedor, contacto y plazos, y registrar modificaciones para autorización de Gerencia.</li>
       <li>Revisar reportes y fotos cada jornada, calificar la calidad, pedir correcciones y dar seguimiento a lo que no se terminó.</li>
       <li>Dar seguimiento a faltantes y etiquetas. Escalar a 003 los impedimentos que requieran presupuesto, personal o decisiones fuera de Matriz.</li>
