@@ -103,6 +103,7 @@ export type CleaningRole = {
   end: string;
   details: string;
   assignments: Record<string, string>;
+  datedAssignments?: Record<string, { person: string | null; start: string; end: string; details: string }>;
 };
 
 export type DailyTask = {

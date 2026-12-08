@@ -22,6 +22,7 @@ import { evidenceAssessment, type EvidenceFacts } from "./evidenceMetrics";
 import { RequestsPanel } from "./RequestsPanel";
 import { isReportDirector, requestPending, requestsInSection, type InternalRequest } from "./requestOverview";
 import { kpiCompliance, kpiPeriod } from "./kpiMetrics";
+import { MatrizCleaningRoster, useMatrizCleaningRows } from "./MatrizCleaningRoster";
 import { AreaLeadershipProfile, DecemberAreaObjective, DECEMBER_DEADLINE, DECEMBER_OBJECTIVE } from "./DecemberAreaObjective";
 import { TodayAssignedActivities } from "./TodayAssignedActivities";
 import { WeeklyManagementAgenda } from "./WeeklyManagementAgenda";
@@ -1179,8 +1180,9 @@ function App() {
     window.addEventListener("xoxo-sync", onSync);
     return () => { alive = false; clearInterval(timer); window.removeEventListener("xoxo-sync", onSync); };
   }, [isAuthenticated, dataHydrated]);
-  const currentCleaningAssignment = getEditableCleaningAssignment(user, cleaningRole, currentWorkLocation);
-  const currentCleaningRow = getEditableCleaningRow(user, cleaningRole, currentWorkLocation);
+  const effectiveCleaningRows = useMatrizCleaningRows(cleaningRole, isAuthenticated, user.id, today);
+  const currentCleaningAssignment = getEditableCleaningAssignment(user, effectiveCleaningRows, currentWorkLocation);
+  const currentCleaningRow = getEditableCleaningRow(user, effectiveCleaningRows, currentWorkLocation);
   const userTasks = dailyTasks.filter((task) => task.employeeId === user.id && task.date === today);
 
   const persistCollaborators = (next: Employee[]) => {
@@ -1988,7 +1990,7 @@ function App() {
   const completeActivityRun = (id: string) => {
     const run = activityRuns.find((entry) => entry.id === id);
     if (!run || !run.startedAt || run.completedAt || run.pausedAt) return;
-    const slot = buildRoutine(user, activitySchedules, cleaningRole, currentWorkLocation, today).find(item => [item.key, ...(item.aliases ?? [])].includes(`${run.itemType}-${run.itemId}`));
+    const slot = buildRoutine(user, activitySchedules, effectiveCleaningRows, currentWorkLocation, today).find(item => [item.key, ...(item.aliases ?? [])].includes(`${run.itemType}-${run.itemId}`));
     const requiredEvidence = slot?.evidence ?? run.evidence;
     if (requiredEvidence === "photo" && (!run.beforeEvidenceCapture || !run.afterEvidenceCapture)) return;
     if (requiredEvidence && requiredEvidence !== "none" && requiredEvidence !== "photo" && !run.evidenceCapture) return;
@@ -2226,8 +2228,8 @@ function App() {
         <TeamTaskNotifications onStatus={setDependencyStatus}/>
         <AreaHandoverReminder user={user} onNavigate={navigate} onTasks={tasks=>setDailyTasks(previous=>[...previous.filter(t=>!tasks.some(next=>next.id===t.id)),...tasks])}/>
         <StoreOverview day={today} />
-        <DailyPlanCapture user={user} day={today} branch={currentWorkLocation} schedules={activitySchedules} cleaning={cleaningRole} enabled={dataHydrated && Boolean(myAttendance?.in)} />
-        {view === "calendario" && <OperationCalendarView user={user} collaborators={collaborators} today={today} runs={scopeRows(activityRuns)} tasks={scopeRows(dailyTasks)} schedules={activitySchedules} cleaning={cleaningRole} locations={workLocations} onNavigate={navigate} />}
+        <DailyPlanCapture user={user} day={today} branch={currentWorkLocation} schedules={activitySchedules} cleaning={effectiveCleaningRows} enabled={dataHydrated && Boolean(myAttendance?.in)} />
+        {view === "calendario" && <OperationCalendarView user={user} collaborators={collaborators} today={today} runs={scopeRows(activityRuns)} tasks={scopeRows(dailyTasks)} schedules={activitySchedules} cleaning={effectiveCleaningRows} locations={workLocations} onNavigate={navigate} />}
         {view === "operacion-centro" && canSeeCentro && <CentroOperationView user={user} collaborators={collaborators} today={today} openingChecks={storeOpeningChecks} onNavigate={navigate} onPriorityPause={pauseForPriority} onAssignmentsChanged={() => { void cloudRefresh<WorkLocation[]>("xoxo.workLocations").then(next => { if (next) setWorkLocations(next); }); }} />}
         {view === "operacion-centro" && !canSeeCentro && <p>No estás asignado a Centro hoy. Consulta tus tareas o tu asignación con dirección.</p>}
 
@@ -2239,7 +2241,7 @@ function App() {
             cashIncidents={scopeRows(cashIncidents)}
             warranties={scopeRows(warranties)}
             shiftConfigs={shiftConfigs}
-            cleaningRole={cleaningRole}
+            cleaningRole={effectiveCleaningRows}
             collaborators={collaborators}
             dailyTasks={scopeRows(dailyTasks)}
             internalRequests={[...requestsInSection(internalRequests, user, true), ...requestsInSection(internalRequests, user, false)]}
@@ -2277,7 +2279,7 @@ function App() {
             workLocation={workLocations.find((item) => item.employeeId === user.id && item.date === today)?.location ?? user.branch}
             cleaningAssignment={currentWorkLocation === "Sucursal Centro" ? "Consulta tu agenda dinámica en Operación Centro" : currentCleaningAssignment}
             cleaningRow={currentWorkLocation === "Sucursal Centro" ? undefined : currentCleaningRow}
-            cleaningRows={cleaningRole}
+            cleaningRows={effectiveCleaningRows}
             dailyTasks={userTasks}
             allDailyTasks={scopeRows(dailyTasks)}
             setDailyTasks={persistDailyTasks}
@@ -2842,6 +2844,7 @@ function Dashboard({
           ))}
         </div>
       </article>}
+      <MatrizCleaningRoster user={user} today={today} />
       <DecemberAreaObjective user={user} tasks={dailyTasks} />
 
       {locationFor(user) !== "Sucursal Centro" && <SequenceCard sequence={ownSequence} location={locationFor(user)} />}
@@ -2923,12 +2926,14 @@ function Dashboard({
         <h2>Aseo de hoy</h2>
         <div className="taskList">
           {cleaningRole.filter(row => canViewAll(user) || row.branch === locationFor(user)).slice(0, 6).map((row) => {
-            const dayName = weekDays[(new Date().getDay() + 6) % 7];
+            const dayName = weekDays[(new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7];
+            const published = row.datedAssignments?.[today];
+            const name = published ? collaborators.find(person => person.id === published.person)?.name ?? "Sin cobertura" : row.assignments[dayName] || "Sin asignar";
             return (
               <div key={row.activity} className="taskRow">
                 <span>{row.activity}</span>
                 <strong>
-                  {row.assignments[dayName] || "Sin asignar"} · {row.start}-{row.end}
+                  {name} · {published?.start ?? row.start}-{published?.end ?? row.end}
                 </strong>
               </div>
             );

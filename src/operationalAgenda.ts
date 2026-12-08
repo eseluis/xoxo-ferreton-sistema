@@ -11,7 +11,13 @@ export function cleaningRowsFor(employee: Employee, rows: CleaningRole[], branch
   const dayIndex=new Date(`${day}T12:00:00Z`).getUTCDay();
   if(employee.workdays&&!employee.workdays.includes(dayIndex))return [];
   const weekday = weekdays[dayIndex];
-  return rows.filter(row => row.branch === branch && (row.assignments[weekday] ?? "").split("/").some(name => name.trim().toLowerCase() === employee.name.toLowerCase()));
+  return rows.filter(row => row.branch === branch).flatMap(row => {
+    const published = row.datedAssignments?.[day];
+    if (published) return published.person === employee.id
+      ? [{ ...row, start: published.start, end: published.end, details: published.details }]
+      : [];
+    return (row.assignments[weekday] ?? "").split("/").some(name => name.trim().toLowerCase() === employee.name.trim().toLowerCase()) ? [row] : [];
+  });
 }
 export function routineFor(employee: Employee, schedules: ActivitySchedule[], branch: string, day?: string) {
   const weekday = day ? new Date(`${day}T12:00:00Z`).getUTCDay() : undefined;
