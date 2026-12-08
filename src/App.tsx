@@ -22,6 +22,7 @@ import { evidenceAssessment, type EvidenceFacts } from "./evidenceMetrics";
 import { RequestsPanel } from "./RequestsPanel";
 import { isReportDirector, requestPending, requestsInSection, type InternalRequest } from "./requestOverview";
 import { kpiCompliance, kpiPeriod } from "./kpiMetrics";
+import { AreaLeadershipProfile, DecemberAreaObjective, DECEMBER_DEADLINE, DECEMBER_OBJECTIVE } from "./DecemberAreaObjective";
 import { TodayAssignedActivities } from "./TodayAssignedActivities";
 import { WeeklyManagementAgenda } from "./WeeklyManagementAgenda";
 import { TaskSummary } from "./TaskSummary";
@@ -2829,7 +2830,7 @@ function Dashboard({
         </div>
       </article>
 
-      <article className="wide panelCard">
+      {isAreaLead(user) ? <AreaLeadershipProfile /> : <article className="wide panelCard">
         <div className="sectionHead">
           <h2>Mi puesto</h2>
           <span>{profileFor(user.role)?.reportTo}</span>
@@ -2840,7 +2841,8 @@ function Dashboard({
             <span key={activity}>{activity}</span>
           ))}
         </div>
-      </article>
+      </article>}
+      <DecemberAreaObjective user={user} tasks={dailyTasks} />
 
       {locationFor(user) !== "Sucursal Centro" && <SequenceCard sequence={ownSequence} location={locationFor(user)} />}
 
@@ -5237,6 +5239,8 @@ export function TasksView({
     const form = new FormData(event.currentTarget);
     const employeeId=String(form.get("employeeId"));const start=String(form.get("start"));const end=String(form.get("end"));const notes=String(form.get("notes")).trim();const processId=String(form.get("processId") ?? "");
     const taskDate = String(form.get("date"));
+    const linkedToObjective = isLead && form.get("decemberObjective") === "on";
+    if (linkedToObjective && (taskDate < "2026-12-08" || taskDate > DECEMBER_DEADLINE)) { setTaskError("Elige una fecha del 8 al 29 de diciembre o desmarca la vinculación al objetivo."); return; }
     if (!assignable.some((employee) => employee.id === employeeId)) { setTaskError("Selecciona un colaborador al que puedas asignar tareas."); return; }
     if (!taskDate || !String(form.get("title")).trim()) { setTaskError("Indica la fecha y el título de la tarea."); return; }
     if(timeToMinutes(end)<=timeToMinutes(start)){setTaskError("La hora final debe ser posterior a la hora inicial.");return;}
@@ -5268,6 +5272,7 @@ export function TasksView({
         approvalStatus: "No requerida",
         requiresPhoto: isLead || form.get("requiresPhoto") === "on",
         ...(isLead ? { areaAssignment: true, branch: user.branch } : {}),
+        ...(linkedToObjective ? { areaObjectiveId: DECEMBER_OBJECTIVE } : {}),
       },
     ];
     setDailyTasks(next);
@@ -5353,9 +5358,11 @@ export function TasksView({
 
   return (
     <section className="grid two">
+      {isLead && <DecemberAreaObjective user={user} tasks={dailyTasks} />}
       <article className="wide panelCard"><h2>{isLead ? "Checklist diario de áreas" : "Resumen completo de tareas"}</h2>{isLead && <p>Antes del cierre, solicita el reporte de cada área. Revisa fotos y resultados, documenta los motivos de los pendientes y califica el trabajo terminado. Usa las fechas del historial para consultar otros días.</p>}<TaskSummary tasks={summaryTasks} now={taskOverviewNow} onFilter={setReviewStatus} /></article>
       {!isAuxiliary && <form className="panelCard form" onSubmit={addTask}>
         <h2>Asignar tarea</h2>
+        {isLead && today <= DECEMBER_DEADLINE && <label><input name="decemberObjective" type="checkbox" defaultChecked /> Vincular al objetivo de diciembre</label>}
         <p className="muted">Puedes complementar una actividad de rutina en el mismo horario. No se permite otra tarea asignada que se cruce, incluso parcialmente.</p>
         <label>Fecha de la tarea<input name="date" type="date" defaultValue={today} required /></label>
         <select name="employeeId" required>
