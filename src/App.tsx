@@ -65,12 +65,16 @@ import { fetchCentroContext, saveCentroRecord } from "./centroStore";
 import { aseoRunCountsInRange, autoPointsInRange, qualityPointsInRange, shiftDateKey } from "./cleaningScoreboard";
 import {
   canAssign,
+  canAssignTask,
   canGovern,
   canManageStore,
   recordInBranch,
   canViewAll,
   commissionRate,
   currentSupervisor,
+  canReviewAreaTask,
+  isAreaLead,
+  needsAreaReport,
   defaultActivitySchedules,
   defaultCleaningRole,
   defaultEmployees,
@@ -3208,6 +3212,10 @@ export function AttendanceView({
     setDailyTasks(allDailyTasks.map((task) => (task.id === id ? { ...task, ...patch } : task)));
   };
   const pauseTaskForIncident = (task: DailyTask, incidentNote: string) => {
+    if (needsAreaReport(task) && incidentNote.trim().length < 10) {
+      showActionError(["Detalla qué quedó pendiente y por qué (mínimo 10 caracteres)."]);
+      return;
+    }
     updateTask(task.id, {
       status: "Pausada",
       paused: true,
@@ -3362,10 +3370,10 @@ export function AttendanceView({
                     <textarea
                       value={task.incidentNote ?? ""}
                       onChange={(event) => updateTask(task.id, { incidentNote: event.target.value })}
-                      placeholder="Incidencia que detiene la tarea"
+                      placeholder={needsAreaReport(task) ? "Indica a Celina qué quedó pendiente y por qué" : "Incidencia que detiene la tarea"}
                     />
                   </div>
-                  {task.processId && <label className="taskDelivery">Resultado para entregar<textarea value={task.deliveryNote ?? ""} disabled={task.paused} onChange={(event) => updateTask(task.id, { deliveryNote: event.target.value })} placeholder="Resume lo realizado, el resultado y la evidencia entregada (mínimo 10 caracteres)." /></label>}
+                  {(task.processId || needsAreaReport(task)) && <label className="taskDelivery">{needsAreaReport(task) ? "Reporte para Celina" : "Resultado para entregar"}<textarea value={task.deliveryNote ?? ""} disabled={task.paused} onChange={(event) => updateTask(task.id, { deliveryNote: event.target.value })} placeholder="Registra el resultado, la evidencia, los pendientes y su motivo (mínimo 10 caracteres)." /></label>}
                   {task.requiresPhoto && <div className="beforeAfterEvidence"><div><strong>1. Foto antes de realizar la tarea</strong><PhotoCapture label="Antes de la tarea" value={task.beforeEvidenceCapture} onCapture={(evidence)=>updateTask(task.id,{beforeEvidenceCapture:evidence})} onClear={()=>updateTask(task.id,{beforeEvidenceCapture:undefined})}/></div>{task.startedAt && <div><strong>2. Foto del resultado final</strong><PhotoCapture label="Después de la tarea" value={task.afterEvidenceCapture} onCapture={(evidence)=>updateTask(task.id,{afterEvidenceCapture:evidence})} onClear={()=>updateTask(task.id,{afterEvidenceCapture:undefined})}/></div>}</div>}
                   {task.workflowKind&&<TeamTaskFields task={task} onUpdate={patch=>updateTask(task.id,patch)}/>}
                   {task.dependsOnTaskIds?.length&&<p>{dependencyStatus[task.id]?.ready?"Notificación recibida: etapa anterior terminada.":"En espera de la etapa anterior del equipo; no iniciar todavía."}</p>}
@@ -3379,7 +3387,7 @@ export function AttendanceView({
                     <button
                       className="ghost danger"
                       disabled={task.paused}
-                      onClick={() => pauseTaskForIncident(task, task.incidentNote || "Incidencia reportada por colaborador")}
+                      onClick={() => pauseTaskForIncident(task, task.incidentNote || (needsAreaReport(task) ? "" : "Incidencia reportada por colaborador"))}
                     >
                       Reportar incidencia y pausar
                     </button>
@@ -4216,8 +4224,8 @@ function TeamView({
 
 function OrgView({ collaborators }: { collaborators: Employee[] }) {
   const levelFor = (employee: Employee, seen: string[] = []): number => {
-    if (!employee.supervisorId || seen.includes(employee.id)) return 0;
-    const supervisor = collaborators.find((person) => person.id === employee.supervisorId);
+    if (seen.includes(employee.id)) return 0;
+    const supervisor = currentSupervisor(employee, collaborators);
     return supervisor ? levelFor(supervisor, [...seen, employee.id]) + 1 : 0;
   };
   const levels = collaborators.reduce<Record<number, Employee[]>>((grouped, employee) => {
@@ -4255,7 +4263,7 @@ function OrgView({ collaborators }: { collaborators: Employee[] }) {
                   <div className={`orgCard rank${Math.min(Number(level) + 1, 6)}`} key={employee.id}>
                     <div className="avatar">{initials(employee.name)}</div>
                     <strong>{employee.name}</strong>
-                    <span>{employee.roleLabel}</span>
+                    <span>{isAreaLead(employee) ? "Jefa de áreas" : employee.roleLabel}</span>
                     <small>
                       {employee.branch} · {employee.area}
                     </small>
@@ -5219,9 +5227,11 @@ export function TasksView({
   const [taskError, setTaskError] = useState("");
   const [selectedProcessId, setSelectedProcessId] = useState("");
   const [reviewStatus, setReviewStatus] = useState("Todas");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const assignable = collaborators.filter((employee) => canAssign(user, employee));
+  const [dateFrom, setDateFrom] = useState(isAreaLead(user) ? today : "");
+  const [dateTo, setDateTo] = useState(isAreaLead(user) ? today : "");
+  const isLead = isAreaLead(user);
+  const canReview = (task: DailyTask) => task.employeeId !== user.id && (task.assignedById === user.id || canReviewAreaTask(user, task, collaborators));
+  const assignable = collaborators.filter((employee) => canAssignTask(user, employee));
   const addTask = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -5256,7 +5266,8 @@ export function TasksView({
         incidentNote: "",
         paused: false,
         approvalStatus: "No requerida",
-        requiresPhoto: form.get("requiresPhoto") === "on",
+        requiresPhoto: isLead || form.get("requiresPhoto") === "on",
+        ...(isLead ? { areaAssignment: true, branch: user.branch } : {}),
       },
     ];
     setDailyTasks(next);
@@ -5267,6 +5278,15 @@ export function TasksView({
   const updateTaskStatus = (id: string, status: DailyTask["status"]) => {
     const target = dailyTasks.find((task) => task.id === id);
     if (!target) return;
+    if (needsAreaReport(target) && target.employeeId !== user.id) return;
+    if (needsAreaReport(target) && status === "Completada") {
+      const problems = taskCompletionProblems(target);
+      if (problems.length) { setTaskError(problems.join(" ")); return; }
+    }
+    if (needsAreaReport(target) && ["Pausada", "Incidencia"].includes(status) && (target.incidentNote ?? "").trim().length < 10) {
+      setTaskError("Indica a Celina qué quedó pendiente y por qué.");
+      return;
+    }
     if (status === "Completada" && target.requiresPhoto && (!target.beforeEvidenceCapture || !target.afterEvidenceCapture)) {
       setTaskError("Para completar la tarea faltan las fotos de antes y después. Se capturan en la jornada del colaborador."); return;
     }
@@ -5302,6 +5322,8 @@ export function TasksView({
   };
 
   const approveTask = (id: string) => {
+    const task = dailyTasks.find(item => item.id === id);
+    if (!task || task.assignedById !== user.id) return;
     updateTaskPatch(id, {
       status: "En proceso",
       paused: false,
@@ -5315,11 +5337,12 @@ export function TasksView({
   };
 
   const [reviewEmployee, setReviewEmployee] = useState("Todos");
+  const [taskScores, setTaskScores] = useState<Record<string, 4 | 6 | 8 | 10>>({});
   const [taskOverviewNow, setTaskOverviewNow] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setTaskOverviewNow(new Date()), 15000); return () => window.clearInterval(timer); }, []);
   const visibleTasks = canViewAll(user)
     ? dailyTasks
-    : dailyTasks.filter((task) => task.employeeId === user.id || task.assignedById === user.id);
+    : dailyTasks.filter((task) => task.employeeId === user.id || canReview(task));
   const summaryTasks = visibleTasks
     .filter((task) => reviewEmployee === "Todos" || task.employeeId === reviewEmployee)
     .filter((task) => (!dateFrom || task.date >= dateFrom) && (!dateTo || task.date <= dateTo))
@@ -5330,7 +5353,7 @@ export function TasksView({
 
   return (
     <section className="grid two">
-      <article className="wide panelCard"><h2>Resumen completo de tareas</h2><TaskSummary tasks={summaryTasks} now={taskOverviewNow} onFilter={setReviewStatus} /></article>
+      <article className="wide panelCard"><h2>{isLead ? "Checklist diario de áreas" : "Resumen completo de tareas"}</h2>{isLead && <p>Antes del cierre, solicita el reporte de cada área. Revisa fotos y resultados, documenta los motivos de los pendientes y califica el trabajo terminado. Usa las fechas del historial para consultar otros días.</p>}<TaskSummary tasks={summaryTasks} now={taskOverviewNow} onFilter={setReviewStatus} /></article>
       {!isAuxiliary && <form className="panelCard form" onSubmit={addTask}>
         <h2>Asignar tarea</h2>
         <p className="muted">Puedes complementar una actividad de rutina en el mismo horario. No se permite otra tarea asignada que se cruce, incluso parcialmente.</p>
@@ -5362,7 +5385,7 @@ export function TasksView({
           <option>Baja</option>
         </select>
         <textarea name="notes" placeholder="Misión bien redactada: objetivo, pasos, resultado esperado y evidencia" required />
-        <label className="auditClose"><input name="requiresPhoto" type="checkbox" defaultChecked /> Exigir foto antes y después de la tarea</label>
+        <label className="auditClose"><input name="requiresPhoto" type="checkbox" defaultChecked disabled={isLead} /> Exigir foto antes y después de la tarea</label>
         {taskError&&<p className="loginError">{taskError}</p>}
         <button className="primary" disabled={!assignable.length}>Asignar</button>
       </form>}
@@ -5408,7 +5431,7 @@ export function TasksView({
               </div>
               <TaskDescription task={task} onNavigate={onNavigate} />
               {canDirectAllTasks && <label>Editar descripción e instrucciones<textarea value={task.notes} onChange={(event)=>updateTaskPatch(task.id,{notes:event.target.value})} placeholder="Qué hacer, pasos a seguir y resultado esperado"/></label>}
-              {task.processId && (task.employeeId === user.id ? <label className="taskDelivery">Resultado para entregar<textarea value={task.deliveryNote ?? ""} onChange={(event) => updateTaskPatch(task.id, { deliveryNote: event.target.value })} placeholder="Qué se realizó, resultado obtenido y evidencia entregada (mínimo 10 caracteres)." /></label> : <div className="taskDelivery"><strong>Resultado entregado</strong><p>{task.deliveryNote?.trim() || "El colaborador aún no registra el resultado."}</p></div>)}
+              {(task.processId || needsAreaReport(task)) && (task.employeeId === user.id ? <label className="taskDelivery">Resultado para entregar<textarea value={task.deliveryNote ?? ""} onChange={(event) => updateTaskPatch(task.id, { deliveryNote: event.target.value })} placeholder="Qué se realizó, resultado obtenido y evidencia entregada (mínimo 10 caracteres)." /></label> : <div className="taskDelivery"><strong>Resultado entregado</strong><p>{task.deliveryNote?.trim() || "El colaborador aún no registra el resultado."}</p></div>)}
               <div className="taskFollowGrid">
                 <div>
                   <small>Paso actual</small>
@@ -5420,32 +5443,37 @@ export function TasksView({
                 </div>
                 <div>
                   <small>Incidencia</small>
-                  <span className={task.incidentNote ? "danger" : ""}>{task.incidentNote || "--"}</span>
+                  <span className={task.incidentNote ? "danger" : ""}>{task.incidentNote || (isLead && task.date <= today && task.status !== "Completada" ? "Motivo aún sin reportar" : "--")}</span>
                 </div>
                 <div>
                   <small>Aprobacion</small>
                   <span>{task.approvalStatus || "No requerida"}</span>
+                  {task.qualityScore && <small>Calificación {task.qualityScore}/10</small>}
                 </div>
               </div>
               {task.requiresPhoto && <div className="beforeAfterEvidence"><div><strong>Foto antes</strong>{task.beforeEvidenceCapture?<EvidenceCaptured value={task.beforeEvidenceCapture} label="Antes de tarea" onClear={()=>{}} retakeLabel="" readOnly/>:<p className="muted">Pendiente</p>}</div><div><strong>Foto después</strong>{task.afterEvidenceCapture?<EvidenceCaptured value={task.afterEvidenceCapture} label="Después de tarea" onClear={()=>{}} retakeLabel="" readOnly/>:<p className="muted">Pendiente</p>}</div></div>}
-              {isAuxiliary ? <textarea
+              {needsAreaReport(task) && task.employeeId === user.id && task.status !== "Completada" && <label>Motivo del pendiente para Celina<textarea value={task.incidentNote ?? ""} onChange={event => updateTaskPatch(task.id, { incidentNote: event.target.value })} placeholder="Qué quedó pendiente, por qué y cómo se resolverá" /></label>}
+              {task.employeeId === user.id && task.supervisorComment && <p><strong>Comentarios de revisión</strong> · {task.supervisorComment}</p>}
+              {isLead && canReviewAreaTask(user, task, collaborators) && <label><input type="checkbox" checked={!!task.areaReviewedAt} onChange={event => updateTaskPatch(task.id, { areaReviewedAt: event.target.checked ? new Date().toISOString() : undefined })} /> Revisión de Celina registrada</label>}
+              {task.employeeId === user.id ? <textarea
                 value={task.employeeComment ?? ""}
                 onChange={(event) => updateTaskPatch(task.id, { employeeComment: event.target.value })}
                 placeholder="Reporta avance, evidencia, resultado o impedimento"
-              /> : <textarea
+              /> : canReview(task) ? <textarea
                 value={task.supervisorComment ?? ""}
                 onChange={(event) => updateTaskPatch(task.id, { supervisorComment: event.target.value })}
                 placeholder="Comentario, instruccion o seguimiento del superior"
-              />}
+              /> : null}
               <div className="taskActions">
-                <select value={task.status} onChange={(event) => updateTaskStatus(task.id, event.target.value as DailyTask["status"])}>
+                {(task.employeeId === user.id || canDirectAllTasks) && <select value={task.status} onChange={(event) => updateTaskStatus(task.id, event.target.value as DailyTask["status"])}>
                   {(isAuxiliary ? ["Pendiente", "En proceso", "Completada", "Incidencia"] : ["Pendiente", "En proceso", "Completada", "Incidencia", "Pausada"]).map((status) => (
                     <option key={status}>{status}</option>
                   ))}
-                </select>
-                {!isAuxiliary && <button className="ghost" disabled={!task.paused && task.approvalStatus !== "Pendiente"} onClick={() => approveTask(task.id)}>
+                </select>}
+                {!isAuxiliary && task.assignedById === user.id && task.status !== "Completada" && <button className="ghost" disabled={!task.paused && task.approvalStatus !== "Pendiente"} onClick={() => approveTask(task.id)}>
                   Aprobar y reanudar
                 </button>}
+                {task.status === "Completada" && canReview(task) && <><label>Calificación<select value={taskScores[task.id] ?? task.qualityScore ?? ""} onChange={event => setTaskScores(scores => ({ ...scores, [task.id]: Number(event.target.value) as 4 | 6 | 8 | 10 }))}><option value="">Seleccionar</option><option value="10">10 · Excelente</option><option value="8">8 · Cumplió</option><option value="6">6 · Parcial</option><option value="4">4 · Insuficiente</option></select></label><button className="primary compact" disabled={!taskScores[task.id]} onClick={() => updateTaskPatch(task.id, { approvalStatus: "Aprobada", qualityScore: taskScores[task.id], validatedById: user.id, validatedAt: new Date().toISOString(), ...(isLead ? { areaReviewedAt: new Date().toISOString() } : {}) })}>Validar tarea</button></>}
                 {!isAuxiliary && (canDirectAllTasks || task.assignedById === user.id) && <button className="ghost danger" onClick={() => deleteTask(task.id)}>
                   Borrar
                 </button>}

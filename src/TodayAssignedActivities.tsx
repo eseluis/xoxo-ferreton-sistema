@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { canViewAll, type Employee, type DailyTask } from "./data";
+import { canReviewAreaTask, canViewAll, isAreaLead, type Employee, type DailyTask } from "./data";
 import { TaskSummary } from "./TaskSummary";
 import { taskComplete, taskDayAt, taskMatchesFilter, taskOverdueReason } from "./taskOverview";
 
@@ -13,7 +13,8 @@ export function TodayAssignedActivities({ user, collaborators, tasks, onNavigate
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 15000); return () => window.clearInterval(timer); }, []);
   const today = taskDayAt(now);
-  const visible = tasks.filter(task => canViewAll(user) || task.employeeId === user.id || task.assignedById === user.id);
+  const visible = tasks.filter(task => canViewAll(user) || task.employeeId === user.id || task.assignedById === user.id || canReviewAreaTask(user, task, collaborators));
+  const pendingReview = isAreaLead(user) ? visible.filter(task => canReviewAreaTask(user, task, collaborators) && !task.areaReviewedAt && (task.incidentNote?.trim() || task.date < today && !taskComplete(task))) : [];
   const dayTasks = visible.filter(task => scope === "programadas" ? task.date === today : scope === "asignadas" ? Boolean(task.assignedAt && Number.isFinite(Date.parse(task.assignedAt)) && taskDayAt(new Date(task.assignedAt)) === today) : true)
     .filter(task => (!employeeId || task.employeeId === employeeId) && (!dateFrom || task.date >= dateFrom) && (!dateTo || task.date <= dateTo) && `${task.title} ${task.notes}`.toLocaleLowerCase("es-MX").includes(search.trim().toLocaleLowerCase("es-MX")));
   const rows = dayTasks.filter(task => taskMatchesFilter(task, progress, now))
@@ -22,6 +23,7 @@ export function TodayAssignedActivities({ user, collaborators, tasks, onNavigate
   const time = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("es-MX", { timeZone: "America/Mexico_City", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Sin registro";
   return <article className="wide panelCard">
     <div className="sectionHead"><div><h2>Resumen de tareas</h2><span>{today} · vencidas primero · incluye días anteriores</span></div><div className="inlineTimes"><button className="ghost compact" onClick={() => onNavigate("tareas")}>Seguimiento completo</button><button className="ghost compact" onClick={() => onNavigate("asistencia")}>Actividades sin culminar</button><button className="ghost compact" onClick={() => onNavigate("evidencias")}>Evidencias de días anteriores</button></div></div>
+    {!!pendingReview.length && <aside role="status"><strong>{pendingReview.length} avisos de actividades pendientes de revisar</strong><ul>{pendingReview.slice(0, 5).map(task => <li key={task.id}>{task.date} · {person(task.employeeId)} · {task.title} · {task.incidentNote || "Motivo pendiente de reportar"}</li>)}</ul><button className="ghost compact" onClick={() => onNavigate("tareas")}>Abrir checklist de áreas</button></aside>}
     <div className="todayActivitiesFilters">
       <label>Mostrar<select value={scope} onChange={event => setScope(event.target.value)}><option value="resumen">Todo el historial</option><option value="programadas">Programadas para hoy</option><option value="asignadas">Asignadas hoy</option></select></label>
       <label>Colaborador<select value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">Todos</option>{collaborators.filter(employee => visible.some(task => task.employeeId === employee.id)).map(employee => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select></label>

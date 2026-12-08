@@ -110,6 +110,12 @@ export type DailyTask = {
   dependsOnTaskIds?: string[];
   reviewConfirmed?: boolean; invoiceReference?: string; pricesConfirmed?: boolean; exhibitedQuantity?: string; storedQuantity?: string; demoProduct1?: string; demoProduct2?: string;
   systemKind?: "area-handover";
+  areaAssignment?: boolean;
+  areaReviewedAt?: string;
+  qualityScore?: 4 | 6 | 8 | 10;
+  validatedById?: string;
+  validatedAt?: string;
+  branch?: string;
   id: string;
   title: string;
   employeeId: string;
@@ -272,7 +278,7 @@ export const defaultEmployees: Employee[] = [
     id: "010",
     name: "Celina",
     role: "JEFE_AREA",
-    roleLabel: "Jefa de area / Garantias",
+    roleLabel: "Jefa de áreas",
     branch: "Matriz",
     area: "Refacciones para electrodomesticos",
     supervisorId: "003",
@@ -1494,13 +1500,39 @@ export function getCleaningAssignment(employeeId: string, date = new Date()) {
 }
 
 export function currentSupervisor(employee: Employee, list: Employee[] = employees) {
+  if (isAreaLead(employee)) {
+    return list.find(person => person.branch === employee.branch && person.role === "GERENTE_TIENDA")
+      ?? list.find(person => person.id === employee.supervisorId);
+  }
+  if (employee.branch === "Matriz" && employee.role === "JEFE_AREA") {
+    const lead = list.find(isAreaLead);
+    if (lead) return lead;
+  }
   return list.find((person) => person.id === employee.supervisorId);
+}
+
+export function isAreaLead(employee: Employee) {
+  return employee.id === "010" && employee.branch === "Matriz" && employee.role === "JEFE_AREA";
+}
+
+export function needsAreaReport(task: DailyTask) {
+  return task.areaAssignment || (task.systemKind === "area-handover" && task.branch === "Matriz" && task.date >= "2026-12-08");
+}
+
+export function canReviewAreaTask(user: Employee, task: DailyTask, people: Employee[]) {
+  return isAreaLead(user) && task.employeeId !== user.id && task.branch === "Matriz" &&
+    (people.some(person => person.id === task.employeeId && person.branch === user.branch && person.role === "JEFE_AREA"));
 }
 
 export function canAssign(from: Employee, to: Employee) {
   if (canGovern(from)) return from.id !== to.id;
   if (from.branch !== to.branch) return false;
   return roleRank[from.role] < roleRank[to.role];
+}
+
+export function canAssignTask(from: Employee, to: Employee) {
+  if (!isAreaLead(from)) return canAssign(from, to);
+  return to.id !== from.id && to.branch === from.branch && (to.role === "JEFE_AREA" || canAssign(from, to));
 }
 
 export function canViewAll(employee: Employee) {
