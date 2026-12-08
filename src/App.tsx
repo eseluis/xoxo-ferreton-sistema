@@ -25,7 +25,7 @@ import { kpiCompliance, kpiPeriod } from "./kpiMetrics";
 import { MatrizFieldSupervision, MatrizOrderCoordination } from "./MatrizFieldSupervision";
 import { MatrizCleaningRoster, useMatrizCleaningRows } from "./MatrizCleaningRoster";
 import { AreaLeadershipProfile, DecemberAreaObjective, DECEMBER_DEADLINE, DECEMBER_OBJECTIVE } from "./DecemberAreaObjective";
-import { TodayAssignedActivities } from "./TodayAssignedActivities";
+import { AreaTaskAlerts, TodayAssignedActivities } from "./TodayAssignedActivities";
 import { WeeklyManagementAgenda } from "./WeeklyManagementAgenda";
 import { TaskSummary } from "./TaskSummary";
 import { taskMatchesFilter, taskOverdueReason } from "./taskOverview";
@@ -2128,6 +2128,7 @@ function App() {
         </div>}
         {areaView === "panel" && <section className="grid">
           <AreaLeadershipProfile />
+          <AreaTaskAlerts user={user} collaborators={collaborators} tasks={teamTasks} today={today} onNavigate={navigate} />
           <DecemberAreaObjective user={user} tasks={teamTasks} />
           <article className="wide panelCard"><h2>Coordinación de aseos</h2><p>Publica a las 17:00 el rol de mañana y asigna a cada responsable en su horario programado.</p><button className="primary" onClick={() => navigate("configuracion")}>Abrir configuración de aseos</button></article>
           <MatrizFieldSupervision user={user} collaborators={collaborators} today={today} />
@@ -5424,7 +5425,7 @@ export function TasksView({
           ))}
         </select>
         <input name="title" placeholder="Tarea o actividad" required />
-        <label>Proceso relacionado (opcional)<select name="processId" value={selectedProcessId} onChange={(event) => setSelectedProcessId(event.target.value)}><option value="">Sin proceso relacionado</option>{processes.map((process) => <option key={process.id} value={process.id}>{process.name} · {process.area}</option>)}</select></label>
+        {!isLead && <label>Proceso relacionado (opcional)<select name="processId" value={selectedProcessId} onChange={(event) => setSelectedProcessId(event.target.value)}><option value="">Sin proceso relacionado</option>{processes.map((process) => <option key={process.id} value={process.id}>{process.name} · {process.area}</option>)}</select></label>}
         {selectedProcessId && <TaskDescription task={{ notes: "", processId: selectedProcessId }} onNavigate={onNavigate} />}
         <div className="moneyInputs">
           <label>
