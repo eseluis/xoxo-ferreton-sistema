@@ -282,7 +282,7 @@ export const defaultEmployees: Employee[] = [
     role: "JEFE_AREA",
     roleLabel: "Jefa de áreas",
     branch: "Matriz",
-    area: "Refacciones para electrodomesticos",
+    area: "Supervisión de áreas",
     supervisorId: "003",
     shift: "A",
     salaryMin: 4200,
@@ -735,7 +735,7 @@ const dailyAgendaPolicy: ActivitySchedule[] = [
   },
   {
     "sharedRoutine": true,
-    "activeFrom": "2026-11-07",
+    "activeFrom": "2026-12-09",
     "assignedBy": "Dirección",
     "editableBy": [
       "APODERADA_LEGAL",
@@ -746,7 +746,7 @@ const dailyAgendaPolicy: ActivitySchedule[] = [
     "agendaPriority": 100,
     "evidence": "photo",
     "id": "exhibicion-manana-celina",
-    "name": "Celina: rellenar exhibición",
+    "name": "Electrodomésticos · rellenar exhibición",
     "start": "10:30",
     "end": "11:00",
     "durationMinutes": 30,
@@ -756,7 +756,7 @@ const dailyAgendaPolicy: ActivitySchedule[] = [
     ],
     "instructions": "Atender de inmediato a cada cliente; pausar y retomar esta actividad. Reponer la exhibición de electrodomésticos completa y reportar cualquier espacio sin producto o falta de existencias.",
     "employeeIds": [
-      "010"
+      "016"
     ]
   },
   {

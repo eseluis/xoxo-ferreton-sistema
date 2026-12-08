@@ -33,7 +33,7 @@ export function AreaLeadershipProfile() {
   return <article className="wide panelCard">
     <h2>Mi puesto · Jefa de Áreas de Matriz</h2>
     <p><strong>Reporta directamente a Luis Ángel Pérez (003).</strong></p>
-    <p><strong>Misión.</strong> Convertir los objetivos de Dirección en actividades claras para cada jefe de área y coordinar su ejecución para mantener una tienda limpia, ordenada, surtida y fácil de comprar.</p>
+    <p><strong>Misión.</strong> Coordinar todas las áreas de Matriz, convertir los objetivos de Dirección en actividades para sus responsables y verificar su ejecución. Daniel tiene a cargo la operación diaria de Electrodomésticos.</p>
     <h3>Obligaciones</h3>
     <ul>
       <li>Recorrer todas las áreas, detectar pendientes y preparar un plan con responsables, fechas y evidencias.</li>
