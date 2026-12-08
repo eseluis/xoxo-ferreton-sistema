@@ -8,7 +8,7 @@ type OrderContext = {rows:OrderStep[];week:{date:string;area:string;title:string
 type ReadinessRecord = {id:string;phase:string;checks:Record<string,boolean>;note:string;photo:string;status:string;completedAt:string;photoSubmittedAt?:string;color:string;tomorrowColor:string};
 type ReadyContext = {today:string;variant:string;color:string;tomorrowColor:string;toolsRequired:boolean;applicable:boolean;entryPhotoRequired:boolean;exitPhotoRequired:boolean;weeklyEvidenceCount:number;weeklyEvidenceMet:boolean;rows:ReadinessRecord[];team:{employeeId:string;name:string;variant:string;branch:string}[]};
 const DAYS=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
-export const ORDER_WEEK=[['Lunes','Electrodomésticos','Celina'],['Martes','Electricidad','Sabina'],['Miércoles · 09:00–09:30','Plomería','Citlali'],['Jueves','Herramientas','Anubis'],['Viernes','Tornillería','Julio'],['Sábado','Seguimiento de todos los pedidos','Responsables de cada área']];
+export const ORDER_WEEK=[['Lunes','Electrodomésticos','Daniel'],['Martes','Electricidad','Sabina'],['Miércoles · 09:00–09:30','Plomería','Citlali'],['Jueves','Herramientas','Jan'],['Viernes','Tornillería','Julio'],['Sábado','Seguimiento de todos los pedidos','Responsables de cada área']];
 export function uniformWeek(variant:string) { return variant==='Hombres'?['Negro','Azul','Rojo','Verde','Negro','Azul','Rojo']:['Negro','Azul','Rojo','Negro','Azul','Rojo','Negro']; }
 function dayKey(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
 function useWorkContext<T>(rpc:string,args:Record<string,unknown>={}) {

@@ -22,6 +22,7 @@ import { evidenceAssessment, type EvidenceFacts } from "./evidenceMetrics";
 import { RequestsPanel } from "./RequestsPanel";
 import { isReportDirector, requestPending, requestsInSection, type InternalRequest } from "./requestOverview";
 import { kpiCompliance, kpiPeriod } from "./kpiMetrics";
+import { MatrizFieldSupervision, MatrizOrderCoordination } from "./MatrizFieldSupervision";
 import { MatrizCleaningRoster, useMatrizCleaningRows } from "./MatrizCleaningRoster";
 import { AreaLeadershipProfile, DecemberAreaObjective, DECEMBER_DEADLINE, DECEMBER_OBJECTIVE } from "./DecemberAreaObjective";
 import { TodayAssignedActivities } from "./TodayAssignedActivities";
@@ -2760,6 +2761,7 @@ function Dashboard({
       <RestEveSummary user={user}/>
       <StaffPermissions user={user} collaborators={collaborators} onNavigate={onNavigate} compact/>
       <PriorityTasksCard user={user} location={locationFor(user)} tasks={dailyTasks} day={today} onNavigate={onNavigate}/>
+      <MatrizFieldSupervision user={user} collaborators={collaborators} today={today} />
       <DailyAgendaCard user={user} location={locationFor(user)} schedules={activitySchedules} cleaning={cleaningRole}/>
       {user.id!=="003"&&<WeeklyReports user={user} renderPhoto={(value,onCapture,onClear)=><PhotoCapture label="Evidencia del reporte semanal" value={value} onCapture={onCapture} onClear={onClear}/>}/>}
       <InvewinProject user={user} location={locationFor(user)}/>
@@ -2792,6 +2794,7 @@ function Dashboard({
       <RestEveSummary user={user}/>
       <StaffPermissions user={user} collaborators={collaborators} onNavigate={onNavigate} compact/>
       <PriorityTasksCard user={user} location={locationFor(user)} tasks={dailyTasks} day={today} onNavigate={onNavigate}/>
+      <MatrizFieldSupervision user={user} collaborators={collaborators} today={today} />
       <DailyAgendaCard user={user} location={locationFor(user)} schedules={activitySchedules} cleaning={cleaningRole}/>
       {user.id!=="003"&&<WeeklyReports user={user} renderPhoto={(value,onCapture,onClear)=><PhotoCapture label="Evidencia del reporte semanal" value={value} onCapture={onCapture} onClear={onClear}/>}/>}
       <InvewinProject user={user} location={locationFor(user)}/>
@@ -2845,6 +2848,7 @@ function Dashboard({
         </div>
       </article>}
       <MatrizCleaningRoster user={user} today={today} />
+      <MatrizOrderCoordination user={user} today={today} />
       <DecemberAreaObjective user={user} tasks={dailyTasks} />
 
       {locationFor(user) !== "Sucursal Centro" && <SequenceCard sequence={ownSequence} location={locationFor(user)} />}
