@@ -569,6 +569,7 @@ const areaLeaderViews = new Set([
 
 function canAccessView(employee: Employee, targetView: string) {
   if (!employee) return false;
+  if (isAreaLead(employee)) return ["panel", "tareas", "configuracion", "asistencia"].includes(targetView);
   if (targetView === "operacion-centro") return true; // Daily assignment is checked at render and in the server.
   if (targetView === "piloto-dexter") return canGovern(employee) || (canManageStore(employee) && employee.branch === "Sucursal Centro");
   // El marcador respeta los permisos de gerencia por sucursal.
@@ -2106,6 +2107,46 @@ function App() {
 
   if (mustChangePassword) {
     return <PasswordChangeView onComplete={async (password) => { await changeOwnPassword(password); setMustChangePassword(false); }} />;
+  }
+
+  if (isAreaLead(user)) {
+    const areaView = canAccessView(user, view) ? view : "panel";
+    const teamTasks = scopeRows(dailyTasks).filter(task => task.employeeId !== user.id);
+    const routes = [["panel", "Panel de áreas"], ["tareas", "Tareas y seguimiento"], ["configuracion", "Configuración de aseos"], ["asistencia", "Mi asistencia"]];
+    return <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><img className="brandLogo" src="/logo-xoxo-ferreton.png" alt="Xoxo Ferretón" /><div><strong>XOXO Ferreton</strong><small>Matriz</small></div></div>
+        <div className="sessionBox"><strong>{user.name}</strong><span>Jefa de Áreas</span></div>
+        <nav>{routes.map(([target, label]) => <button key={target} className={areaView === target ? "active" : ""} onClick={() => navigate(target)}>{label}</button>)}</nav>
+      </aside>
+      <main>
+        <header className="topbar"><h1>{routes.find(([target]) => target === areaView)?.[1]}</h1><button className="iconButton" title="Cerrar sesión" onClick={logout}><LogOut size={16} /></button></header>
+        <ActionFeedback />
+        {syncErrors["xoxo.dailyTasks"] && <div className="panelCard" role="alert">
+          <p>{syncErrors["xoxo.dailyTasks"]}</p>
+          <button className="ghost" disabled={syncRetryBusy} onClick={async () => { setSyncRetryBusy(true); try { await flushPendingCloudSaves(); } finally { setSyncRetryBusy(false); } }}>{syncRetryBusy ? "Reintentando…" : "Reintentar guardado"}</button>
+        </div>}
+        {areaView === "panel" && <section className="grid">
+          <AreaLeadershipProfile />
+          <DecemberAreaObjective user={user} tasks={teamTasks} />
+          <article className="wide panelCard"><h2>Coordinación de aseos</h2><p>Publica a las 17:00 el rol de mañana y asigna a cada responsable en su horario programado.</p><button className="primary" onClick={() => navigate("configuracion")}>Abrir configuración de aseos</button></article>
+          <MatrizFieldSupervision user={user} collaborators={collaborators} today={today} />
+          <InvewinProject user={user} location="Matriz" />
+          <MatrizOrderCoordination user={user} today={today} />
+        </section>}
+        {areaView === "tareas" && <TasksView onNavigate={navigate} user={user} collaborators={collaborators} dailyTasks={teamTasks} setDailyTasks={persistDailyTasks} onRemoveTask={task => removeTaskWithDecision(task,"Sin efecto","Retirada desde Tareas")} workLocations={workLocations} assignWorkLocation={assignWorkLocation} />}
+        {areaView === "configuracion" && <MatrizCleaningRoster user={user} today={today} />}
+        {areaView === "asistencia" && <article className="wide panelCard">
+          <h2>Checadas de hoy</h2>
+          <WeeklyReports user={user} renderPhoto={(value,onCapture,onClear)=><PhotoCapture label="Evidencia del reporte semanal" value={value} onCapture={onCapture} onClear={onClear}/>}/>
+          {attendanceReceipt.message && <p role={attendanceReceipt.error ? "alert" : "status"}>{attendanceReceipt.message}</p>}
+          <AttendanceReadiness user={user} hasEntry={Boolean(myAttendance?.in)} hasExit={Boolean(myAttendance?.out)} renderPhoto={(value,onCapture,onClear)=><PhotoCapture label="Uniforme y herramientas" value={value} onCapture={onCapture} onClear={onClear}/>} />
+          <div className="punchGrid">
+            {([["in","Entrada"],["lunchOut","Salida a comida"],["lunchIn","Regreso de comida"],["out","Salida"]] as const).map(([field,label]) => <button key={field} disabled={attendanceReceipt.busy || Boolean(myAttendance?.[field]) || (field !== "in" && !myAttendance?.in)} onClick={() => void updateAttendance(field)}>{label}{myAttendance?.[field] && <span>{myAttendance[field]}</span>}</button>)}
+          </div>
+        </article>}
+      </main>
+    </div>;
   }
 
   return (

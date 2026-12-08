@@ -579,10 +579,10 @@ export const defaultCleaningRole: CleaningRole[] = [
       "Barrido del estacionamiento y banqueta, barrido y trapeado del area de electrodomesticos, limpieza del mostrador y exhibicion central.",
     assignments: {
       Lunes: "Itzai",
-      Martes: "Celina",
+      Martes: "",
       Miercoles: "Sabina",
       Jueves: "Ruben",
-      Viernes: "Celina",
+      Viernes: "",
       Sabado: "Salma",
       Domingo: "Anubis",
     },
@@ -594,7 +594,7 @@ export const defaultCleaningRole: CleaningRole[] = [
     end: "09:00",
     details: "Lavado de franelas y del bano 1.",
     assignments: {
-      Lunes: "Celina",
+      Lunes: "",
       Martes: "Jan",
       Miercoles: "Ruben / Anubis",
       Jueves: "Jan",
@@ -613,7 +613,7 @@ export const defaultCleaningRole: CleaningRole[] = [
     assignments: {
       Lunes: "Jan",
       Martes: "Ruben / Anubis",
-      Miercoles: "Celina",
+      Miercoles: "",
       Jueves: "Itzai",
       Viernes: "Ruben",
       Sabado: "Diego",

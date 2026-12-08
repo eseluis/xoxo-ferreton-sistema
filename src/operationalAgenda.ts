@@ -8,6 +8,7 @@ export type AgendaSlot = {
 const weekdays = ["Domingo", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"];
 export const isCleaningSchedule = (item: Pick<ActivitySchedule, "area">) => item.area.toLowerCase().includes("aseo");
 export function cleaningRowsFor(employee: Employee, rows: CleaningRole[], branch: string, day: string) {
+  if (employee.id === "010" && day >= "2026-12-08") return [];
   const dayIndex=new Date(`${day}T12:00:00Z`).getUTCDay();
   if(employee.workdays&&!employee.workdays.includes(dayIndex))return [];
   const weekday = weekdays[dayIndex];
@@ -19,18 +20,12 @@ export function cleaningRowsFor(employee: Employee, rows: CleaningRole[], branch
     return (row.assignments[weekday] ?? "").split("/").some(name => name.trim().toLowerCase() === employee.name.trim().toLowerCase()) ? [row] : [];
   });
 }
-const areaExecution = new Set([
-  "acomodo-mercancia", "cierre-area", "exhibicion-manana-general", "exhibicion-manana-celina", "exhibicion-tarde-general",
-  "matriz-aprendizaje-productos", "matriz-jefes-cierre-a", "matriz-jefes-operacion-diaria", "matriz-operacion-programada",
-  "matriz-turno1-cierre", "matriz-turno1-exhibicion", "matriz-invewin-configuracion",
-]);
-
 export function routineFor(employee: Employee, schedules: ActivitySchedule[], branch: string, day?: string) {
   const weekday = day ? new Date(`${day}T12:00:00Z`).getUTCDay() : undefined;
   if(weekday!==undefined&&employee.workdays&&!employee.workdays.includes(weekday))return [];
-  const coordinatesMatriz = employee.id === "010" && branch === "Matriz" && (!day || day >= "2026-12-08");
+  if (employee.id === "010" && (!day || day >= "2026-12-08")) return schedules.filter(item => item.id.startsWith("celina-coordinacion-") && item.employeeIds?.includes(employee.id));
   const danielHasDedicatedDisplay = employee.id === "016" && branch === "Matriz" && (!day || day >= "2026-12-09");
-  const eligible = schedules.filter(item => !(coordinatesMatriz && areaExecution.has(item.id)) && !(danielHasDedicatedDisplay && item.id === "exhibicion-manana-general") && !item.excludeEmployeeIds?.includes(employee.id) && (!item.branch || item.branch === branch) &&
+  const eligible = schedules.filter(item => !(danielHasDedicatedDisplay && item.id === "exhibicion-manana-general") && !item.excludeEmployeeIds?.includes(employee.id) && (!item.branch || item.branch === branch) &&
     (!item.weekdays || (weekday !== undefined && item.weekdays.includes(weekday))) && (!item.activeFrom||!!day&&day>=item.activeFrom) && (!item.activeUntil||!!day&&day<=item.activeUntil));
   const shared = eligible.filter(item => item.sharedRoutine && (item.employeeIds?.length ? item.employeeIds.includes(employee.id) : item.ownerRoles.includes(employee.role)));
   if (branch === "Sucursal Centro") return resolveRoutine(shared);
