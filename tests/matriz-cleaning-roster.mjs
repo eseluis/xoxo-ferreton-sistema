@@ -41,5 +41,23 @@ assert.equal(plans.rows[0].slots[0].key,'Aseo-Piso');
 assert.equal(plans.rows[0].slots[0].start,'10:00');
 assert.equal(plans.rows[0].slots[0].end,'10:30');
 assert.equal(plans.rows[0].slots[0].slaMinutes,30);
+await db.exec(`
+  insert into profiles values ('015','Citlali',true,'JEFE_AREA','Matriz');
+  update app_state set value=value||'[{"id":"015","shift":"B"}]' where key='xoxo.collaborators';
+  update app_state set value=value||'[{"key":"B","start":"10:30","lunchStart":"14:30","lunchEnd":"16:00"}]' where key='xoxo.shiftConfigs';
+`);
+const weekday = `(${day} + case when extract(dow from ${day})=0 then 1 else 0 end)`;
+const migration = await fs.readFile('supabase-matriz-cleaning-lead-shifts.sql','utf8');
+await db.exec(migration);
+await db.exec(migration);
+await db.exec("set role authenticated");
+const adjusted = await db.query(`select matriz_cleaning_roster_context(${weekday}) context`);
+assert.deepEqual(adjusted.rows[0].context.slots[0].eligible.find(person => person.id === '015'), {
+  id:'015', name:'Citlali', start_time:'10:30', end_time:'11:00',
+});
+await assert.rejects(db.query(`select matriz_cleaning_roster_publish(${weekday},'{"Piso":{"person":"015"},"Mostrador":{"person":"015"}}')`), /simultáneos/);
+const published = await db.query(`select matriz_cleaning_roster_publish(${weekday},'{"Piso":{"person":"015"},"Mostrador":{"person":"008"}}') context`);
+assert.equal(published.rows[0].context.saved.slots[0].start,'10:30');
+assert.equal(published.rows[0].context.saved.slots[0].end,'11:00');
 await db.close();
 console.log('Permisos, descanso, cruces, duración y captura del rol verificados.');

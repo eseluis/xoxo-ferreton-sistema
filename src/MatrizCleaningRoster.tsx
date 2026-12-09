@@ -7,7 +7,7 @@ type PublishedSlot = Assignment & Pick<CleaningRole, "activity" | "start" | "end
 type Roster = { day: string; slots: PublishedSlot[]; published_at: string; published_by: string };
 type Slot = Pick<CleaningRole, "activity" | "start" | "end" | "details"> & {
   suggested: string | null;
-  eligible: { id: string; name: string }[];
+  eligible: { id: string; name: string; start_time?: string; end_time?: string }[];
 };
 type RosterContext = { day: string; slots: Slot[]; saved: Roster | null; clock: string; tomorrowPublished: boolean };
 const changeEvent = "xoxo-matriz-cleaning-roster";
@@ -111,7 +111,7 @@ export function MatrizCleaningRoster({ user, today }: { user: Employee; today: s
 
   return <article className="wide panelCard">
     <h2>Rol de aseos de Matriz</h2>
-    <p>Celina debe dejar publicado a las <strong>17:00</strong> el rol del día siguiente. Puede adelantar hasta siete días si prepara la semana. Sólo se asignan responsables. Las actividades y los horarios vienen de la programación existente.</p>
+    <p>Celina debe dejar publicado a las <strong>17:00</strong> el rol del día siguiente. Puede adelantar hasta siete días. Si un bloque queda fuera del turno de un jefe de área, el selector muestra el horario ajustado.</p>
     {context && <p role={clock >= "17:00" && !context.tomorrowPublished ? "alert" : "status"}>
       {context.tomorrowPublished ? `El rol de mañana (${tomorrow}) ya está publicado.` : clock >= "17:00" ? `Pendiente de las 17:00 · Publicar el rol de ${tomorrow}.` : `Pendiente para las 17:00 · Rol de ${tomorrow}.`}
     </p>}
@@ -125,7 +125,10 @@ export function MatrizCleaningRoster({ user, today }: { user: Employee; today: s
         {slot.details && <p>{slot.details}</p>}
         <label>Responsable<select value={assignments[slot.activity]?.person ?? ""} onChange={event => update(slot.activity, { person: event.target.value || null })}>
           <option value="">Sin cobertura</option>
-          {slot.eligible.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          {slot.eligible.map(person => <option key={person.id} value={person.id}>
+            {person.name}{person.start_time && person.end_time && (person.start_time !== slot.start || person.end_time !== slot.end)
+              ? ` · ${person.start_time}–${person.end_time}` : ""}
+          </option>)}
         </select></label>
         {!assignments[slot.activity]?.person && <label>Motivo de falta de cobertura para 003
           <textarea required minLength={10} maxLength={500} value={assignments[slot.activity]?.reason ?? ""} onChange={event => update(slot.activity, { reason: event.target.value })} />
