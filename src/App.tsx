@@ -23,7 +23,7 @@ import { RequestsPanel } from "./RequestsPanel";
 import { isReportDirector, requestPending, requestsInSection, type InternalRequest } from "./requestOverview";
 import { kpiCompliance, kpiPeriod } from "./kpiMetrics";
 import { MatrizFieldSupervision, MatrizOrderCoordination } from "./MatrizFieldSupervision";
-import { MatrizCleaningRoster, useMatrizCleaningRows } from "./MatrizCleaningRoster";
+import { cleaningRosterCell, cleaningWeekDates, MatrizCleaningRoster, useMatrizCleaningRows } from "./MatrizCleaningRoster";
 import { AreaLeadershipProfile, DecemberAreaObjective, DECEMBER_DEADLINE, DECEMBER_OBJECTIVE } from "./DecemberAreaObjective";
 import { AreaTaskAlerts, TodayAssignedActivities } from "./TodayAssignedActivities";
 import { WeeklyManagementAgenda } from "./WeeklyManagementAgenda";
@@ -2135,8 +2135,8 @@ function App() {
           <InvewinProject user={user} location="Matriz" />
           <MatrizOrderCoordination user={user} today={today} />
         </section>}
-        {areaView === "tareas" && <TasksView onNavigate={navigate} user={user} collaborators={collaborators} dailyTasks={teamTasks} setDailyTasks={persistDailyTasks} onRemoveTask={task => removeTaskWithDecision(task,"Sin efecto","Retirada desde Tareas")} workLocations={workLocations} assignWorkLocation={assignWorkLocation} />}
-        {areaView === "configuracion" && <MatrizCleaningRoster user={user} today={today} />}
+        {areaView === "tareas" && <TasksView onNavigate={navigate} user={user} collaborators={collaborators} dailyTasks={scopeRows(dailyTasks)} setDailyTasks={persistDailyTasks} onRemoveTask={task => removeTaskWithDecision(task,"Sin efecto","Retirada desde Tareas")} workLocations={workLocations} assignWorkLocation={assignWorkLocation} />}
+        {areaView === "configuracion" && <MatrizCleaningRoster user={user} today={today} weeklyRows={effectiveCleaningRows} collaborators={collaborators} />}
         {areaView === "asistencia" && <article className="wide panelCard">
           <h2>Checadas de hoy</h2>
           <WeeklyReports user={user} renderPhoto={(value,onCapture,onClear)=><PhotoCapture label="Evidencia del reporte semanal" value={value} onCapture={onCapture} onClear={onClear}/>}/>
@@ -2446,7 +2446,7 @@ function App() {
             onNavigate={navigate}
             user={user}
             collaborators={collaborators}
-            dailyTasks={scopeRows(dailyTasks)}
+            dailyTasks={dailyTasks.filter(task => task.employeeId === user.id || canViewAll(user) || recordInBranch(task, currentWorkLocation, collaborators, workLocations))}
             setDailyTasks={persistDailyTasks}
             onRemoveTask={(task) => removeTaskWithDecision(task, "Sin efecto", "Retirada desde Tareas")}
             workLocations={workLocations}
@@ -2472,7 +2472,10 @@ function App() {
             activitySchedules={activitySchedules}
             setActivitySchedules={setActivitySchedules}
             cleaningRole={cleaningRole}
+            effectiveCleaningRows={effectiveCleaningRows}
             setCleaningRole={setCleaningRole}
+            collaborators={collaborators}
+            today={today}
           />
           </>
         )}
@@ -3961,7 +3964,10 @@ function GovernanceView({
   activitySchedules,
   setActivitySchedules,
   cleaningRole,
+  effectiveCleaningRows,
   setCleaningRole,
+  collaborators,
+  today,
 }: {
   user: Employee;
   shiftConfigs: ShiftConfig[];
@@ -3969,9 +3975,15 @@ function GovernanceView({
   activitySchedules: ActivitySchedule[];
   setActivitySchedules: (value: ActivitySchedule[]) => void;
   cleaningRole: CleaningRole[];
+  effectiveCleaningRows: CleaningRole[];
   setCleaningRole: (value: CleaningRole[]) => void;
+  collaborators: Employee[];
+  today: string;
 }) {
   const [cleaningBranch, setCleaningBranch] = useState<"Matriz" | "Sucursal Centro">(user.branch === "Sucursal Centro" ? "Sucursal Centro" : "Matriz");
+  const [cleaningDate, setCleaningDate] = useState("");
+  const weekDates = cleaningWeekDates(cleaningDate || today);
+  const publishedByDate = new Map(effectiveCleaningRows.filter(row => row.branch === "Matriz").map(row => [row.activity, row]));
   const updateShift = (index: number, field: keyof ShiftConfig, value: string) => {
     const next = shiftConfigs.map((shift, current) => (current === index ? { ...shift, [field]: value } : shift));
     setShiftConfigs(next);
@@ -4103,14 +4115,15 @@ function GovernanceView({
 
       <article className="panelCard">
         <div className="sectionHead">
-          <div><h2>Rol de limpieza semanal</h2><span>Configuración independiente para cada sucursal</span></div>
+          <div><h2>Rol de limpieza semanal</h2><span>{cleaningBranch === "Matriz" ? "Las publicaciones de Celina tienen prioridad sobre el rol previsto." : "Configuración independiente para cada sucursal"}</span></div>
           <div className="taskActions"><select disabled={!canGovern(user)} value={cleaningBranch} onChange={(event)=>setCleaningBranch(event.target.value as typeof cleaningBranch)}><StoreBranchOptions user={user} /></select><button className="primary compact" onClick={addCleaningRow}>Agregar actividad</button></div>
         </div>
+        {cleaningBranch === "Matriz" && <label>Semana del rol <input type="date" value={cleaningDate || today} onChange={event => setCleaningDate(event.target.value)} /></label>}
         <div className="editableTable cleaningTable">
           <div className="editableRow head">
             <span>Actividad</span>
-            {weekDays.map((day) => (
-              <span key={day}>{day}</span>
+            {weekDays.map((day, index) => (
+              <span key={day}>{day}{cleaningBranch === "Matriz" ? ` ${weekDates[index].slice(8)}` : ""}</span>
             ))}
           </div>
           {cleaningRole.map((row, index) => ({row,index})).filter(({row})=>row.branch===cleaningBranch).map(({row,index}) => (
@@ -4121,13 +4134,17 @@ function GovernanceView({
                 <input value={row.details} onChange={(event)=>updateCleaningField(index,"details",event.target.value)} placeholder="Resultado esperado"/>
                 <button className="ghost danger compact" onClick={()=>removeCleaningRow(index)}>Eliminar</button>
               </div>
-              {weekDays.map((day) => (
-                <input key={day} value={row.assignments[day]} onChange={(event) => updateCleaning(index, day, event.target.value)} />
-              ))}
+              {weekDays.map((day, dayIndex) => {
+                const publishedRow = cleaningBranch === "Matriz" ? publishedByDate.get(row.activity) : undefined;
+                const published = publishedRow && cleaningRosterCell(publishedRow, weekDates[dayIndex], collaborators);
+                return published ? <span key={day}>{published}</span> :
+                  <input key={day} aria-label={`${row.activity}, ${day}`} value={row.assignments[day]} onChange={(event) => updateCleaning(index, day, event.target.value)} />;
+              })}
             </div>
           ))}
         </div>
       </article>
+      {cleaningBranch === "Matriz" && <MatrizCleaningRoster user={user} today={today} onDateChange={setCleaningDate} />}
     </section>
   );
 }

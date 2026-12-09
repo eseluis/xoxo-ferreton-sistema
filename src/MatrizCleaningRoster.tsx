@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabase } from "./cloudStore";
-import { isAreaLead, type CleaningRole, type Employee } from "./data";
+import { isAreaLead, weekDays, type CleaningRole, type Employee } from "./data";
 
 type Assignment = { person: string | null; reason: string | null };
 type PublishedSlot = Assignment & Pick<CleaningRole, "activity" | "start" | "end" | "details">;
@@ -17,6 +17,19 @@ function nextDate(day: string, days: number) {
   const date = new Date(day + "T12:00:00Z");
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+export function cleaningWeekDates(day: string) {
+  const weekday = new Date(day + "T12:00:00Z").getUTCDay();
+  return weekDays.map((_, index) => nextDate(day, index - (weekday + 6) % 7));
+}
+
+export function cleaningRosterCell(row: CleaningRole, date: string, people: Employee[]) {
+  const published = row.datedAssignments?.[date];
+  if (!published) return undefined;
+  if (!published.person) return "Sin cobertura";
+  const name = people.find(person => person.id === published.person)?.name ?? published.person;
+  return `${name} · ${published.start}–${published.end}`;
 }
 
 export function useMatrizCleaningRows(rows: CleaningRole[], active: boolean, employeeId: string, day: string) {
@@ -50,7 +63,13 @@ export function useMatrizCleaningRows(rows: CleaningRole[], active: boolean, emp
   }), [rows, published]);
 }
 
-export function MatrizCleaningRoster({ user, today }: { user: Employee; today: string }) {
+export function MatrizCleaningRoster({ user, today, weeklyRows, collaborators = [], onDateChange }: {
+  user: Employee;
+  today: string;
+  weeklyRows?: CleaningRole[];
+  collaborators?: Employee[];
+  onDateChange?: (date: string) => void;
+}) {
   const allowed = isAreaLead(user) || user.id === "003";
   const tomorrow = nextDate(today, 1);
   const [date, setDate] = useState(tomorrow);
@@ -90,6 +109,7 @@ export function MatrizCleaningRoster({ user, today }: { user: Employee; today: s
   }, [allowed]);
 
   if (!allowed) return null;
+  const weekDates = weeklyRows ? cleaningWeekDates(date || tomorrow) : [];
   const update = (activity: string, patch: Partial<Assignment>) =>
     setAssignments(previous => ({ ...previous, [activity]: { ...previous[activity], ...patch } }));
   const publish = async (event: FormEvent) => {
@@ -110,12 +130,25 @@ export function MatrizCleaningRoster({ user, today }: { user: Employee; today: s
   };
 
   return <article className="wide panelCard">
-    <h2>Rol de aseos de Matriz</h2>
+    <h2>{weeklyRows ? "Rol de limpieza semanal · Matriz" : "Publicar aseos de Matriz"}</h2>
     <p>Celina debe dejar publicado a las <strong>17:00</strong> el rol del día siguiente. Puede adelantar hasta siete días. Si un bloque queda fuera del turno de un jefe de área, el selector muestra el horario ajustado.</p>
     {context && <p role={clock >= "17:00" && !context.tomorrowPublished ? "alert" : "status"}>
       {context.tomorrowPublished ? `El rol de mañana (${tomorrow}) ya está publicado.` : clock >= "17:00" ? `Pendiente de las 17:00 · Publicar el rol de ${tomorrow}.` : `Pendiente para las 17:00 · Rol de ${tomorrow}.`}
     </p>}
-    <label>Fecha del rol <input type="date" min={tomorrow} max={nextDate(today, 7)} value={date} disabled={busy} onChange={event => setDate(event.target.value)} /></label>
+    <label>Fecha del rol <input type="date" min={tomorrow} max={nextDate(today, 7)} value={date} disabled={busy} onChange={event => {
+      setDate(event.target.value);
+      onDateChange?.(event.target.value);
+    }} /></label>
+    {weeklyRows && <div className="editableTable cleaningTable">
+      <div className="editableRow head"><span>Actividad</span>{weekDates.map((day, index) =>
+        <button type="button" className="ghost compact" key={day} disabled={busy || day < tomorrow || day > nextDate(today, 7)}
+          aria-pressed={date === day} onClick={() => setDate(day)}>{weekDays[index]} {day.slice(8)}</button>)}</div>
+      {weeklyRows.filter(row => row.branch === "Matriz").map(row => <div className="editableRow" key={row.activity}>
+        <strong>{row.activity}</strong>
+        {weekDates.map((day, index) => <span key={day}>{cleaningRosterCell(row, day, collaborators) ??
+          (row.assignments[weekDays[index]] ? `Previsto: ${row.assignments[weekDays[index]]}` : "Por asignar")}</span>)}
+      </div>)}
+    </div>}
     {error && <p role="alert">{error} {!context && <button type="button" className="ghost compact" onClick={() => setRetry(value => value + 1)}>Reintentar</button>}</p>}
     {message && <p role="status">{message}</p>}
     {context && <form className="form" onSubmit={event => void publish(event)}>
